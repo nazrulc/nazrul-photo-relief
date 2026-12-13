@@ -1,0 +1,826 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nazrul photo relief</title>
+<style>
+  body{margin:0;padding:16px;background:#14161c;color:#eee;font-family:system-ui,sans-serif}
+  main{max-width:900px;margin:auto}
+  .box{background:#1f222b;border-radius:12px;padding:16px;margin-bottom:14px}
+  label{display:block;margin:10px 0 4px}
+  input[type=number]{width:100px;padding:8px;border-radius:6px;border:1px solid #444;background:#14161c;color:#eee}
+  input[type=range]{width:100%}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  button{width:100%;padding:14px;margin-top:10px;border:0;border-radius:8px;background:#5b5ff0;color:#fff;font-size:17px}
+  button:disabled{opacity:.4}
+  canvas{width:100%;height:auto;border-radius:8px;background:#000;margin-top:8px}
+  #status{color:#ffd166;min-height:22px}
+  .bar{display:flex;gap:6px}
+  .bar button{flex:1;padding:10px 0;font-size:15px;background:#3a3f55}
+  #view{display:block;height:70vh;touch-action:none;background:linear-gradient(#27466b,#0c1626);cursor:grab}
+  @media(max-width:600px){body{padding:8px}.box{padding:10px}}
+  .title{padding:4px;border-radius:18px;margin-bottom:14px;background:linear-gradient(90deg,#ff3d77,#ff9f1c,#ffe600,#2ee6a6,#19b5fe,#8b5cf6)}
+  .title h1{margin:0;padding:18px 8px;border-radius:15px;background:linear-gradient(120deg,#7b2ff7,#f107a3 55%,#ff8a00);text-align:center;font-size:29px;text-shadow:0 2px 6px #0007}
+  .up{display:block;margin:0;border:2px dashed #19b5fe;border-radius:12px;padding:18px;text-align:center;font-size:17px;cursor:pointer}
+  .up small{color:#aaa}
+  .up input{position:absolute;opacity:0;width:1px;height:1px}
+  .row{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:17px;margin-bottom:8px}
+  .bar2{height:34px;border-radius:20px;background:#0c0e13;border:1px solid #444;overflow:hidden}
+  #fill{height:100%;width:0;transition:width .3s;background:linear-gradient(90deg,#ff3d77,#ff9f1c,#ffe600,#2ee6a6,#19b5fe);clip-path:inset(0 round 20px)}
+  #stl{background:linear-gradient(90deg,#00b09b,#19b5fe);font-weight:700;margin:0 0 20px}
+  [hidden]{display:none!important}
+  #view{height:250px;width:100%}
+  #wrap{position:relative;margin-top:8px}
+  #wrap #view{margin:0}
+  #wrap #full{position:absolute;top:8px;right:8px;width:44px;height:44px;margin:0;padding:0;background:#000a;border:1px solid #fff8;font-size:22px}
+  #wrap.big{position:fixed;inset:0;margin:0;z-index:9;background:#0c1626}
+  #wrap.big #view{height:100%;border-radius:0}
+  .depth{margin-top:8px}.depth .row{margin:0;font-size:16px}.depth .ends{font-size:12px;color:#aaa;font-weight:400}
+  #depth,#smooth{width:100%;height:34px;accent-color:#ff9f1c}
+  #aibox input,#aibox textarea{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:8px;border:1px solid #444;background:#14161c;color:#eee}
+  #aibox img{display:block;width:100%;margin-top:8px;border-radius:8px}
+  #aibox summary{margin-top:8px;cursor:pointer}
+  #copy{width:100%;margin-top:12px;padding:16px;font-size:17px;background:linear-gradient(90deg,#4f6bff,#a349e8)}
+  #aibox ol{margin:6px 0;padding-left:22px;line-height:2;text-align:left}
+  #aimsg:empty{display:none}
+  #symimg{display:block;width:100%;border-radius:8px}
+  .symrow{display:flex;gap:8px;margin-top:10px}
+  .symrow button{flex:1;background:#3a3f55}
+  .symrow button.on{background:#12a150}
+  #symsave{width:100%;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<div class="title"><h1>Nazrul photo relief</h1></div>
+  <div class="box">
+    <label class="up">📷 ছবি আপলোড করুন<br><small>বাকি সব অটো হবে</small>
+      <input type="file" id="file" accept="image/*"></label>
+  </div>
+  <div class="box" id="symbox" hidden>
+    <b>⚖️ সোজা ও দুই পাশ সমান</b>
+    <p id="symmsg" role="status"></p>
+    <img id="symimg" alt="সোজা করা ছবি" hidden>
+    <div class="symrow"><button id="symL">বাম পাশ রাখুন</button><button id="symR">ডান পাশ রাখুন</button><button id="symO">আসল ছবি</button></div>
+    <button id="symsave" hidden>⬇ ছবিটি সেভ করুন</button>
+  </div>
+  <div class="box" id="aibox">
+    <b>🎨 মাস্টার প্রম্পট</b><br><small>রঙিন ছবিকে সাদা-কালো হাইটম্যাপ বানানোর জন্য</small>
+    <button id="copy">📋 প্রম্পট কপি করুন</button>
+    <p id="aimsg" role="status"></p>
+    <details><summary>প্রম্পট দেখুন</summary><textarea id="aiprompt" rows="12" readonly></textarea></details>
+  </div>
+  <div class="box" id="prog" hidden>
+    <div class="row"><span id="ptext">🤖 এ আই কাজ করছে...</span><span id="pnum">0%</span></div>
+    <div class="bar2"><div id="fill"></div></div>
+    <p id="status"></p>
+  </div>
+  <div class="box" id="viewbox">
+    3D রিলিফ ভিউ
+    <div class="bar">
+      <button id="vTop">উপর</button><button id="v3d">3D</button><button id="vFront">সামনে</button>
+      <button id="zin">+</button><button id="zout">−</button>
+    </div>
+    <div class="depth"><div class="row"><span>↕ রিলিফের উচ্চতা</span><span id="dval">10 mm</span></div>
+      <input type="range" id="depth" min="3" max="30" step="0.5" value="10">
+      <div class="row ends"><span>3 mm</span><span>30 mm</span></div></div>
+    <div class="depth"><div class="row"><span>✨ স্মুথনেস</span><span id="sval">১</span></div>
+      <input type="range" id="smooth" min="1" max="10" step="1" value="1">
+      <div class="row ends"><span>১ (আসল)</span><span>১০ (বেশি মসৃণ)</span></div></div>
+    <div id="wrap"><canvas id="view"></canvas><button id="full" aria-label="ফুল স্ক্রিন">⛶</button></div>
+    <small>এক আঙুল/মাউস টানলে ঘুরবে · দুই আঙুল বা চাকায় জুম · রাইট-ক্লিক টানলে সরবে</small>
+  </div>
+  
+  <button id="stl" disabled>⬇ STL ডাউনলোড</button>
+  <canvas id="map" hidden></canvas>
+  <button id="png" disabled hidden></button>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// অটো সেটিং
+const BASE = 2, BASE_DEPTH = 10;
+let DEPTH = BASE_DEPTH;   // স্লাইডার দিয়ে ৩ - ১৫ mm
+const MOBILE = /Android|iPhone|iPad/i.test(navigator.userAgent);
+let WIDTH = 300;
+let img = null, H = null, W = 0, Hh = 0, model = null, depthCache = null;
+
+const status = t => $('status').textContent = t;
+const pause = () => new Promise(r => setTimeout(r, 30));
+function progress(p) {
+  $('prog').hidden = false;
+  p = Math.round(p);
+  $('fill').style.width = p + '%';
+  $('pnum').textContent = p + '%';
+  $('ptext').textContent = p < 100 ? '🤖 এ আই কাজ করছে...' : '✅ কাজ শেষ';
+}
+const step = async p => { progress(p); await pause(); };
+let info = '';
+function showDepth() {
+  $('depth').value = DEPTH;
+  $('dval').textContent = DEPTH + ' mm';
+  if (info) status(info.replace('#', DEPTH));
+}
+$('depth').oninput = () => { DEPTH = +$('depth').value; showDepth(); render(); };
+let H0 = null, smoothTimer;   // H0 = প্রথম তৈরি রিলিফ, এটি বদলায় না
+function showSmooth(n) {
+  $('smooth').value = n;
+  $('sval').textContent = n.toLocaleString('bn-BD');
+}
+// ১ = আসল; যত বাড়বে, পাশের বিন্দুর গড় তত বড় জায়গা থেকে নেওয়া হবে
+function applySmooth(n) {
+  if (!H0) return;
+  if (n === 1) H = H0;
+  else {
+    const r = Math.max(1, Math.round((n - 1) * 0.2 / (WIDTH / (W - 1))));
+    H = blur(H0, W, Hh, r);
+    if (n > 3) H = blur(H, W, Hh, r);
+  }
+  buildView(true);
+}
+$('smooth').oninput = () => {
+  showSmooth(+$('smooth').value);
+  clearTimeout(smoothTimer);
+  smoothTimer = setTimeout(() => applySmooth(+$('smooth').value), 200);
+};
+const stale = () => { $('stl').disabled = $('png').disabled = true; };
+
+$('file').onchange = e => symStart(e.target.files[0]);
+/* ---------- বাঁকা ছবি সোজা করে দুই পাশ সমান করা (সাদা-কালো ছবি, কালো ব্যাকগ্রাউন্ড) ---------- */
+let symFile = null, symImg = null, symInfo = null, symRun = 0, symBlob = null;
+
+// ছবিকে কোণ অনুযায়ী ঘুরিয়ে কালো ক্যানভাসে বসানো
+function symTurn(im, scale, angle) {
+  const w = im.width * scale, h = im.height * scale;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w * 1.2); c.height = Math.ceil(h * 1.2);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2);
+  x.rotate(angle * Math.PI / 180);
+  x.drawImage(im, -w / 2, -h / 2, w, h);
+  return c;
+}
+
+// কোন অক্ষে দুই পাশ সবচেয়ে বেশি মেলে
+function symScore(c) {
+  const W = c.width, H = c.height, p = c.getContext('2d').getImageData(0, 0, W, H).data;
+  const v = new Float32Array(W * H);
+  let mean = 0;
+  for (let i = 0; i < v.length; i++) mean += v[i] = p[i*4];
+  mean /= v.length;
+  for (let i = 0; i < v.length; i++) v[i] -= mean;
+  let best = { score: -9, ax2: W };
+  for (let ax2 = Math.round(W * 0.75); ax2 <= W * 1.25; ax2++) {   // ax2 = অক্ষের দ্বিগুণ
+    let ab = 0, aa = 0;
+    const from = Math.max(0, ax2 - W + 1), to = Math.min(W - 1, ax2);
+    for (let y = 0; y < H; y += 2) {
+      const row = y * W;
+      for (let x = from; x <= to; x++) { const a = v[row + x]; ab += a * v[row + ax2 - x]; aa += a * a; }
+    }
+    if (aa && ab / aa > best.score) best = { score: ab / aa, ax2 };
+  }
+  return best;
+}
+
+function symFind(im) {
+  const scale = 260 / Math.max(im.width, im.height);
+  let best = { score: -9 };
+  const tryAngle = angle => {
+    const r = symScore(symTurn(im, scale, angle));
+    if (r.score > best.score) best = { ...r, angle, width: Math.ceil(im.width * scale * 1.2) };
+  };
+  for (let a = -10; a <= 10; a += 1) tryAngle(a);
+  const rough = best.angle;
+  for (let a = rough - 0.75; a <= rough + 0.75; a += 0.25) tryAngle(a);
+  return { angle: best.angle, score: best.score, axis: best.ax2 / 2 / best.width };
+}
+
+// বেছে নেওয়া পাশটি আয়নার মতো অন্য পাশে বসানো
+function symBuild(im, info, side) {
+  const scale = Math.min(1, 2600 / Math.max(im.width, im.height));
+  const c = symTurn(im, scale, info.angle), W = c.width, H = c.height;
+  const axis = Math.round(info.axis * W);
+  const p = c.getContext('2d').getImageData(0, 0, W, H).data;
+  let x0 = W, x1 = 0, y0 = H, y1 = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (p[(y*W + x)*4] > 25) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const pad = Math.round(Math.max(W, H) * 0.02);
+  const half = Math.max(1, (side === 'left' ? axis - x0 : x1 - axis) + pad);
+  const top = Math.max(0, y0 - pad), high = Math.min(H, y1 + pad + 1) - top;
+  const out = document.createElement('canvas');
+  out.width = half * 2; out.height = high;
+  const o = out.getContext('2d');
+  o.fillStyle = '#000'; o.fillRect(0, 0, out.width, out.height);
+  const src = side === 'left' ? axis - half : axis;
+  const put = flip => {
+    o.save();
+    if (flip) { o.translate(out.width, 0); o.scale(-1, 1); }
+    o.drawImage(c, src, top, half, high, side === 'left' ? 0 : half, 0, half, high);
+    o.restore();
+  };
+  put(false); put(true);
+  return out;
+}
+
+// শুধু সাদা-কালো ও কালো ব্যাকগ্রাউন্ডের ছবিতে কাজ করে
+function symSuitable(im) {
+  const c = document.createElement('canvas'); c.width = c.height = 100;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#000'; x.fillRect(0, 0, 100, 100);
+  x.drawImage(im, 0, 0, 100, 100);
+  const p = x.getImageData(0, 0, 100, 100).data;
+  let colour = 0, edge = 0, n = 0;
+  for (let i = 0; i < 10000; i++) {
+    colour += Math.max(p[i*4], p[i*4+1], p[i*4+2]) - Math.min(p[i*4], p[i*4+1], p[i*4+2]);
+    const col = i % 100, row = (i / 100) | 0;
+    if (col < 3 || col > 96 || row < 3 || row > 96) { edge += p[i*4]; n++; }
+  }
+  return colour / 10000 < 15 && edge / n < 45;
+}
+
+function symShow(side) {
+  [['symL', 'left'], ['symR', 'right'], ['symO', 'none']].forEach(([id, s]) => $(id).classList.toggle('on', s === side));
+}
+
+function symUse(side) {
+  const run = symRun;
+  symShow(side);
+  if (side === 'none') {
+    $('symimg').hidden = $('symsave').hidden = true;
+    $('symmsg').textContent = 'আসল ছবিটি ব্যবহার হচ্ছে।';
+    return loadImage(symFile);
+  }
+  symBuild(symImg, symInfo, side).toBlob(b => {
+    if (run !== symRun) return;
+    symBlob = b;
+    URL.revokeObjectURL($('symimg').src);
+    $('symimg').src = URL.createObjectURL(b);
+    $('symimg').hidden = $('symsave').hidden = false;
+    $('symmsg').textContent = `✅ সোজা করা হয়েছে (${Math.abs(symInfo.angle).toFixed(2)}°) এবং ${side === 'left' ? 'বাম' : 'ডান'} পাশ দিয়ে দুই পাশ সমান।`;
+    loadImage(new File([b], 'soja.png', { type: 'image/png' }));
+  }, 'image/png');
+}
+
+function symStart(f) {
+  if (!f) return;
+  const run = ++symRun;
+  symFile = f;
+  $('symbox').hidden = true;
+  const i = new Image();
+  i.onload = () => {
+    URL.revokeObjectURL(i.src);
+    if (run !== symRun) return;
+    if (!symSuitable(i)) return loadImage(f);        // রঙিন ছবি: আগের মতোই
+    $('symbox').hidden = false;
+    $('symimg').hidden = $('symsave').hidden = true;
+    $('symmsg').textContent = '⏳ ছবি সোজা করা হচ্ছে...';
+    setTimeout(() => {
+      if (run !== symRun) return;
+      symImg = i; symInfo = symFind(i);
+      if (symInfo.score >= 0.75) return symUse('left');
+      symUse('none');
+      $('symmsg').textContent = 'নকশার দুই পাশ আলাদা মনে হচ্ছে, তাই বদলাইনি। চাইলে বাটনে চাপুন।';
+    }, 60);
+  };
+  i.onerror = () => loadImage(f);
+  i.src = URL.createObjectURL(f);
+}
+$('symL').onclick = () => symUse('left');
+$('symR').onclick = () => symUse('right');
+$('symO').onclick = () => symUse('none');
+$('symsave').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(symBlob); a.download = 'soja-design.png'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+function loadImage(f) {
+  if (!f) return;
+  stale();
+  progress(0);
+  DEPTH = BASE_DEPTH;
+  clearTimeout(smoothTimer);
+  H0 = null;
+  showSmooth(1);
+  showDepth();
+  status('');
+  const i = new Image();
+  i.onload = () => {
+    img = i; depthCache = null;
+    // পিক্সেল থেকে মাপ: ৯৬ পিক্সেল = ১ ইঞ্চি, লম্বা দিক ২০০ - ১২০০ mm
+    const long = Math.max(i.width, i.height);
+    const mm = Math.min(1200, Math.max(200, long * 25.4 / 96));
+    WIDTH = Math.round(i.width * mm / long);
+    makeRelief();
+    URL.revokeObjectURL(i.src);
+  };
+  i.onerror = () => status('এই ছবিটি খোলা যাচ্ছে না।');
+  i.src = URL.createObjectURL(f);
+}
+
+/* ছবির প্রতিটি পিক্সেলের উজ্জ্বলতা */
+function readImage() {
+  const s = Math.min(1, (MOBILE ? 1800 : 3000) / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(img.width * s));
+  c.height = Math.max(2, Math.round(img.height * s));
+  const x = c.getContext('2d');
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(img, 0, 0, c.width, c.height);
+  const p = x.getImageData(0, 0, c.width, c.height).data;
+  const g = new Float32Array(c.width * c.height);
+  for (let i = 0; i < g.length; i++)
+    g[i] = (0.299 * p[i*4] + 0.587 * p[i*4+1] + 0.114 * p[i*4+2]) / 255;
+  return { g, w: c.width, h: c.height, canvas: c };
+}
+
+/* মসৃণ (bicubic) রিসাইজ: বড় করলেও খাঁজ পড়ে না */
+function resize(src, sw, sh, dw, dh) {
+  const cub = (a, b, c, d, t) =>
+    b + 0.5*t*(c - a + t*(2*a - 5*b + 4*c - d + t*(3*(b - c) + d - a)));
+  const cl = (v, n) => v < 0 ? 0 : v > n-1 ? n-1 : v;
+  const tmp = new Float32Array(dw * sh), out = new Float32Array(dw * dh);
+  for (let x = 0; x < dw; x++) {
+    const f = x*(sw-1)/(dw-1), i = f|0, t = f-i;
+    for (let y = 0; y < sh; y++) {
+      const o = y*sw;
+      tmp[y*dw+x] = cub(src[o+cl(i-1,sw)], src[o+i], src[o+cl(i+1,sw)], src[o+cl(i+2,sw)], t);
+    }
+  }
+  for (let y = 0; y < dh; y++) {
+    const f = y*(sh-1)/(dh-1), i = f|0, t = f-i;
+    const a = cl(i-1,sh)*dw, b = i*dw, c = cl(i+1,sh)*dw, d = cl(i+2,sh)*dw;
+    for (let x = 0; x < dw; x++)
+      out[y*dw+x] = cub(tmp[a+x], tmp[b+x], tmp[c+x], tmp[d+x], t);
+  }
+  return out;
+}
+
+/* কিনারা ঠিক রেখে দানা-দানা ভাব দূর করা (guided filter) */
+function guided(g, w, h, r, eps) {
+  const m = blur(g, w, h, r), c = blur(g.map(v => v*v), w, h, r);
+  const a = new Float32Array(g.length), b = new Float32Array(g.length);
+  for (let i = 0; i < g.length; i++) {
+    const v = Math.max(0, c[i] - m[i]*m[i]);
+    a[i] = v / (v + eps);
+    b[i] = m[i] * (1 - a[i]);
+  }
+  const ma = blur(a, w, h, r), mb = blur(b, w, h, r);
+  return g.map((v, i) => ma[i]*v + mb[i]);
+}
+
+/* কালো বা সাদা ব্যাকগ্রাউন্ড চিনে সেটি সমতল রাখার মাস্ক */
+function backgroundMask(g, w, h) {
+  const border = [];
+  for (let x = 0; x < w; x++) border.push(g[x], g[(h-1)*w+x]);
+  for (let y = 0; y < h; y++) border.push(g[y*w], g[y*w+w-1]);
+  border.sort((a, b) => a - b);
+  const bg = border[border.length >> 1];
+  if (bg > 0.12 && bg < 0.9) return null;
+  const near = i => Math.abs(g[i] - bg) < 0.07;
+  const flat = i => Math.abs(g[i] - bg) < 0.025;
+  const m = new Float32Array(w*h).fill(1), seen = new Uint8Array(w*h), list = new Int32Array(w*h);
+  const fill = (start, test) => {
+    let n = 0, edge = false;
+    list[n++] = start; seen[start] = 1;
+    for (let k = 0; k < n; k++) {
+      const i = list[k], x = i % w, y = (i / w) | 0;
+      if (x === 0 || y === 0 || x === w-1 || y === h-1) edge = true;
+      for (const j of [x > 0 ? i-1 : -1, x < w-1 ? i+1 : -1, y > 0 ? i-w : -1, y < h-1 ? i+w : -1])
+        if (j >= 0 && !seen[j] && test(j)) { seen[j] = 1; list[n++] = j; }
+    }
+    return { n, edge };
+  };
+  // বাইরের ব্যাকগ্রাউন্ড
+  for (let i = 0; i < w*h; i++) {
+    const x = i % w, y = (i / w) | 0;
+    if ((x === 0 || y === 0 || x === w-1 || y === h-1) && !seen[i] && near(i)) {
+      const r = fill(i, near);
+      for (let k = 0; k < r.n; k++) m[list[k]] = 0;
+    }
+  }
+  // নকশার ভেতরের ফাঁকা জায়গা
+  for (let i = 0; i < w*h; i++) if (!seen[i] && flat(i)) {
+    const r = fill(i, flat);
+    if (r.n > w*h*0.0003) for (let k = 0; k < r.n; k++) m[list[k]] = 0;
+  }
+  return blur(m, w, h, 1);
+}
+
+/* কিনারা ও বড় খাঁজ ঠিক রেখে ছোট উঁচু-নিচু সমান করা (anisotropic diffusion) */
+async function smooth(g, w, h, times, K, from, to) {
+  let a = Float32Array.from(g), b = new Float32Array(g.length);
+  const f = d => d / (1 + (d/K) * (d/K));
+  for (let t = 0; t < times; t++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y*w + x, v = a[i];
+      b[i] = v + 0.2 * (f(a[x > 0 ? i-1 : i] - v) + f(a[x < w-1 ? i+1 : i] - v)
+                      + f(a[y > 0 ? i-w : i] - v) + f(a[y < h-1 ? i+w : i] - v));
+    }
+    [a, b] = [b, a];
+    if (t % 4 === 3) await step(from + (to - from) * (t+1) / times);
+  }
+  return a;
+}
+
+/* ছবিটি রঙিন নাকি সাদা-কালো */
+function isGray(canvas) {
+  const p = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  let s = 0;
+  for (let i = 0; i < p.length; i += 4)
+    s += Math.max(p[i], p[i+1], p[i+2]) - Math.min(p[i], p[i+1], p[i+2]);
+  return s / (p.length / 4) < 8;
+}
+
+function blur(src, w, h, r) {
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  const pass = (a, b, len, lines, step, line) => {
+    for (let l = 0; l < lines; l++) {
+      const o = l * line;
+      const at = i => a[o + Math.max(0, Math.min(len - 1, i)) * step];
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += at(i);
+      for (let i = 0; i < len; i++) {
+        b[o + i * step] = sum / (2 * r + 1);
+        sum += at(i + r + 1) - at(i - r);
+      }
+    }
+  };
+  pass(src, tmp, w, h, 1, w);
+  pass(tmp, out, h, w, w, 1);
+  return out;
+}
+
+function normalize(a) {
+  let min = Infinity, max = -Infinity;
+  for (const v of a) { if (v < min) min = v; if (v > max) max = v; }
+  const r = max - min || 1;
+  for (let i = 0; i < a.length; i++) a[i] = (a[i] - min) / r;
+  return a;
+}
+
+/* AI দিয়ে গভীরতা বের করা: পুরো ছবি একবার, তারপর টুকরো টুকরো করে */
+async function loadModel() {
+  if (model) return;
+  status('AI মডেল নামছে... প্রথমবার ইন্টারনেট ও একটু সময় লাগবে');
+  progress(42);
+  const t = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+  const id = 'onnx-community/depth-anything-v2-small';
+  try {
+    if (!navigator.gpu || !await navigator.gpu.requestAdapter()) throw 0;
+    model = await t.pipeline('depth-estimation', id, { device: 'webgpu', dtype: 'fp32' });
+  } catch (e) {
+    model = await t.pipeline('depth-estimation', id, { dtype: 'fp32' });
+  }
+}
+
+async function runModel(canvas) {
+  const t = (await model(canvas.toDataURL('image/png'))).predicted_depth, d = t.dims;
+  return resize(Float32Array.from(t.data), d[d.length-1], d[d.length-2], canvas.width, canvas.height);
+}
+
+async function aiDepth(canvas) {
+  if (depthCache) return depthCache;
+  await loadModel();
+  const w = canvas.width, h = canvas.height;
+  status('AI পুরো ছবির আকৃতি বুঝছে...');
+  progress(46);
+  await pause();
+  const whole = normalize(await runModel(canvas));
+
+  const size = Math.min(w, h, Math.max(518, Math.round(Math.max(w, h) / 3)));
+  const starts = len => {
+    const n = Math.ceil((len - size) / (size / 2)) + 1;
+    return Array.from({ length: n }, (_, i) => n === 1 ? 0 : Math.round(i*(len-size)/(n-1)));
+  };
+  const xs = starts(w), ys = starts(h);
+  const sum = new Float32Array(w*h), weight = new Float32Array(w*h);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  let done = 0;
+  for (const y0 of ys) for (const x0 of xs) {
+    status(`AI সূক্ষ্ম অংশ দেখছে: ${++done}/${xs.length * ys.length}`);
+    progress(50 + 25 * (done - 1) / (xs.length * ys.length));
+    await pause();
+    c.getContext('2d').drawImage(canvas, x0, y0, size, size, 0, 0, size, size);
+    const t = await runModel(c);
+    // টুকরোর গভীরতাকে পুরো ছবির সাথে মেলানো
+    let st = 0, sg = 0, stt = 0, stg = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const a = t[y*size+x], b = whole[(y0+y)*w + x0+x];
+      st += a; sg += b; stt += a*a; stg += a*b;
+    }
+    const n = size*size, k = Math.max(0, (n*stg - st*sg) / (n*stt - st*st || 1)), off = (sg - k*st) / n;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const feather = Math.sin(Math.PI*(x+0.5)/size) * Math.sin(Math.PI*(y+0.5)/size) + 1e-3;
+      const i = (y0+y)*w + x0+x;
+      sum[i] += (t[y*size+x]*k + off) * feather;
+      weight[i] += feather;
+    }
+  }
+  const fine = sum.map((v, i) => v / weight[i]);
+  // বড় আকৃতি পুরো ছবি থেকে, সূক্ষ্ম অংশ টুকরো থেকে (জোড়ার দাগ পড়ে না)
+  const r = Math.max(2, Math.round(size / 8));
+  const low = blur(blur(whole, w, h, r), w, h, r), fl = blur(blur(fine, w, h, r), w, h, r);
+  depthCache = normalize(fine.map((v, i) => low[i] + v - fl[i]));
+  return depthCache;
+}
+
+async function makeRelief() {
+  $('file').disabled = true;
+  await step(5);
+  stale();
+  try {
+    status('কাজ চলছে...');
+    await pause();
+    const src = readImage(), w = src.w, hh = src.h;
+    await step(10);
+    const mask = backgroundMask(src.g, w, hh);
+    const gray = isGray(src.canvas);
+    // দানা ও তুলির আঁচড় সমান করা
+    const long = Math.max(w, hh);
+    // হালকা মসৃণতা: রশি, বিট ও সরু ফাঁক যেন ভরাট না হয়
+    await step(18);
+    const clean = await smooth(guided(src.g, w, hh, Math.max(1, Math.round(long / 1500)), gray ? 0.0008 : 0.003),
+      w, hh, gray ? 40 : 45, gray ? 0.032 : 0.06, 20, gray ? 70 : 40);
+    // সাদা-কালো ছবি: উজ্জ্বলতাই উচ্চতা। রঙিন ছবি: AI দিয়ে আকৃতি।
+    const d = gray ? clean : await aiDepth(src.canvas);
+    status('পাতার শিরা ও ভাঁজ ফুটিয়ে তোলা হচ্ছে...');
+    progress(76);
+    await pause();
+    const band = r => blur(blur(clean, w, hh, r), w, hh, r);
+    const wide = band(Math.max(6, Math.round(long / 60)));    // পাপড়ি ও পাতার স্তর
+    let h = d.map((v, i) => (gray ? v : 0.65*v + 0.2*clean[i]) + 0.35 * (clean[i] - wide[i]));
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < h.length; i++) if (!mask || mask[i] > 0.9) {
+      if (h[i] < min) min = h[i];
+      if (h[i] > max) max = h[i];
+    }
+    for (let i = 0; i < h.length; i++)
+      h[i] = 0.1 + 0.9 * Math.min(1, Math.max(0, (h[i] - min) / (max - min || 1)));
+
+    status('বড় ও মসৃণ রিলিফ তৈরি হচ্ছে...');
+    progress(84);
+    await pause();
+    // কাঠের মাপ অনুযায়ী প্রায় ০.৩ mm পরপর একটি পয়েন্ট (STL প্রায় ৯০ - ২০০ MB)
+    const points = 420000;   // ArtCAM হালকা: STL প্রায় ৪০ MB
+    const scale = Math.sqrt(points / (w * hh));
+    W = Math.round(w * scale);
+    Hh = Math.round(hh * scale);
+    H = resize(h, w, hh, W, Hh);
+    const r = Math.max(1, Math.round(scale * 0.6));
+    H = blur(H, W, Hh, r);
+    const M = mask && resize(mask, w, hh, W, Hh);
+    for (let i = 0; i < H.length; i++)
+      H[i] = Math.min(1, Math.max(0, H[i])) * (M ? Math.min(1, Math.max(0, M[i])) : 1);
+
+    H0 = H;
+    await step(94);
+    draw();
+    progress(100);
+    $('stl').disabled = $('png').disabled = false;
+    const mb = Math.round((2*(W-1)*(Hh-1) + 6*(W+Hh)) * 50 / 1048576);
+    info = `তৈরি! মাপ: চওড়া ${WIDTH} mm × উচ্চতা ${Math.round(WIDTH * (Hh-1) / (W-1))} mm × গভীরতা # mm (STL প্রায় ${mb} MB)`;
+    showDepth();
+  } catch (e) {
+    console.error(e);
+    status('সমস্যা হয়েছে: ' + e.message);
+    $('ptext').textContent = '❌ কাজ থেমে গেছে';
+  }
+  $('file').disabled = false;
+}
+
+function draw() {
+  const m = $('map');
+  m.width = W;
+  m.height = Hh;
+  const a = new ImageData(W, Hh);
+  for (let i = 0; i < H.length; i++) {
+    const v = H[i] * 255;
+    a.data.set([v, v, v, 255], i * 4);
+  }
+  m.getContext('2d').putImageData(a, 0, 0);
+  buildView();
+}
+
+function save(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+$('png').onclick = () => $('map').toBlob(b => save(b, 'heightmap.png'));
+
+$('stl').onclick = () => {
+  downloadSTL();
+  try { window.goatcounter?.count({ path: 'stl-download', title: 'STL ডাউনলোড', event: true }); } catch {}
+};
+const downloadSTL = () => {
+  const width = WIDTH, depth = DEPTH, base = BASE;
+  const step = width / (W - 1);
+  const ring = 2 * (W - 1) + 2 * (Hh - 1);
+  const count = 2 * (W - 1) * (Hh - 1) + 3 * ring;
+  const head = new DataView(new ArrayBuffer(84));
+  head.setUint32(80, count, true);
+  const parts = [head.buffer], CHUNK = 100000 * 50;
+  let buf = new ArrayBuffer(CHUNK), v = new DataView(buf), o = 0;
+  const tri = (a, b, c) => {
+    if (o === CHUNK) { parts.push(new Blob([buf])); buf = new ArrayBuffer(CHUNK); v = new DataView(buf); o = 0; }
+    const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+    const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+    let n = [uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx];
+    const len = Math.hypot(...n) || 1;
+    for (const val of [...n.map(e => e / len), ...a, ...b, ...c]) { v.setFloat32(o, val, true); o += 4; }
+    o += 2;
+  };
+  const top = (x, y) => [x * step, (Hh - 1 - y) * step, base + H[y*W+x] * depth];
+  const bot = p => [p[0], p[1], 0];
+
+  for (let y = 0; y < Hh - 1; y++) for (let x = 0; x < W - 1; x++) {
+    const a = top(x, y), b = top(x+1, y), c = top(x, y+1), d = top(x+1, y+1);
+    if (Math.abs(a[2] - d[2]) < Math.abs(b[2] - c[2])) { tri(a, c, d); tri(a, d, b); }
+    else { tri(a, c, b); tri(b, c, d); }
+  }
+  // চারপাশের দেয়াল ও নিচের তল
+  const edge = [];
+  for (let x = 0; x < W - 1; x++) edge.push(top(x, Hh - 1));
+  for (let y = Hh - 1; y > 0; y--) edge.push(top(W - 1, y));
+  for (let x = W - 1; x > 0; x--) edge.push(top(x, 0));
+  for (let y = 0; y < Hh - 1; y++) edge.push(top(0, y));
+  const mid = [width / 2, (Hh - 1) * step / 2, 0];
+  for (let i = 0; i < edge.length; i++) {
+    const a = edge[i], b = edge[(i + 1) % edge.length];
+    tri(a, bot(a), bot(b));
+    tri(a, bot(b), b);
+    tri(mid, bot(b), bot(a));
+  }
+  parts.push(buf.slice(0, o));
+  save(new Blob(parts, { type: 'model/stl' }), 'relief.stl');
+};
+/* ---------- 3D ভিউ (WebGL) ---------- */
+const view = $('view'), gl = view.getContext('webgl2', { preserveDrawingBuffer: true });
+let prog, count = 0, size = 300;
+const cam = { yaw: 0, tilt: -0.75, zoom: 1, x: 0, y: 0 };
+
+function initGL() {
+  const sh = (type, code) => { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); return s; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `#version 300 es
+    in vec3 p; in vec3 n; uniform mat3 R; uniform vec2 s, pan; uniform float depth, k; out vec3 vn;
+    void main(){ vec3 q = R*vec3(p.xy, p.z*k); vn = R*vec3(n.xy*k, n.z); gl_Position = vec4(q.xy*s + pan, -q.z/depth, 1.0); }`));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float; in vec3 vn; out vec4 c;
+    void main(){ vec3 n = normalize(vn), L = normalize(vec3(-0.5, 0.6, 0.62));
+      float d = max(dot(n, L), 0.0), sp = pow(max(dot(n, normalize(L + vec3(0,0,1))), 0.0), 40.0);
+      c = vec4(vec3(0.93, 0.70, 0.25)*(0.28 + 0.78*d) + 0.25*sp, 1.0); }`));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  gl.enable(gl.DEPTH_TEST);
+}
+
+/* মোবাইলেও চলার জন্য ভিউতে হালকা জাল ব্যবহার হয়; STL পুরো মানেই থাকে */
+let buffers = [];
+function buildView(keep) {
+  if (!gl) return status('এই ব্রাউজারে 3D ভিউ চলে না, তবে STL ডাউনলোড করা যাবে।');
+  if (!prog) initGL();
+  const s = Math.min(1, (MOBILE ? 1100 : 1600) / Math.max(W, Hh));
+  const w = Math.max(2, Math.round(W*s)), h = Math.max(2, Math.round(Hh*s));
+  const br = Math.max(1, Math.round(0.6 / s));
+  const z = resize(s < 1 ? blur(blur(H, W, Hh, br), W, Hh, br) : H, W, Hh, w, h), tall = WIDTH * (Hh-1) / (W-1);
+  const dx = WIDTH / (w-1), dy = tall / (h-1);
+  const v = new Float32Array(w*h*6), ix = new Uint32Array((w-1)*(h-1)*6);
+  const at = (x, y) => z[Math.max(0, Math.min(h-1, y))*w + Math.max(0, Math.min(w-1, x))] * BASE_DEPTH;
+  for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const nx = -(at(x+1, y) - at(x-1, y)) / (2*dx), ny = (at(x, y+1) - at(x, y-1)) / (2*dy);
+    v.set([x*dx - WIDTH/2, tall/2 - y*dy, at(x, y) - BASE_DEPTH/2, nx, ny, 1], o); o += 6;
+  }
+  for (let y = 0, o = 0; y < h-1; y++) for (let x = 0; x < w-1; x++) {
+    const a = y*w + x;
+    const b = a+1, c = a+w, d = a+w+1;
+    ix.set(Math.abs(z[a]-z[d]) < Math.abs(z[b]-z[c]) ? [a, c, d, a, d, b] : [a, c, b, b, c, d], o); o += 6;
+  }
+  buffers.forEach(b => gl.deleteBuffer(b));
+  buffers = [gl.createBuffer(), gl.createBuffer()];
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]);
+  gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+  ['p', 'n'].forEach((name, k) => {
+    const l = gl.getAttribLocation(prog, name);
+    gl.enableVertexAttribArray(l);
+    gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, k*12);
+  });
+  count = ix.length;
+  size = Math.max(WIDTH, tall);
+  if (!keep) Object.assign(cam, { yaw: 0, tilt: -0.75, zoom: 1, x: 0, y: 0 });
+  render();
+}
+
+function render() {
+  if (!count) return;
+  const r = window.devicePixelRatio || 1;
+  view.width = view.clientWidth * r;
+  view.height = view.clientHeight * r;
+  gl.viewport(0, 0, view.width, view.height);
+  const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), C = Math.cos(cam.tilt), S = Math.sin(cam.tilt);
+  // ঘোরানো (yaw) তারপর কাত করা (tilt)
+  gl.uniformMatrix3fv(gl.getUniformLocation(prog, 'R'), false, [c, C*s, S*s, -s, C*c, S*c, 0, -S, C]);
+  const k = 1.85 * cam.zoom / size, a = view.width / view.height;
+  gl.uniform2f(gl.getUniformLocation(prog, 's'), a > 1 ? k/a : k, a > 1 ? k : k*a);
+  gl.uniform2f(gl.getUniformLocation(prog, 'pan'), cam.x, cam.y);
+  gl.uniform1f(gl.getUniformLocation(prog, 'depth'), size);
+  gl.uniform1f(gl.getUniformLocation(prog, 'k'), DEPTH / BASE_DEPTH);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+}
+
+const zoomBy = f => { cam.zoom = Math.max(0.3, Math.min(25, cam.zoom * f)); render(); };
+const move = (dx, dy) => { cam.x += 2*dx/view.clientWidth; cam.y -= 2*dy/view.clientHeight; };
+const pts = new Map();
+view.onpointerdown = e => { view.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); };
+view.onpointerup = view.onpointercancel = e => pts.delete(e.pointerId);
+view.onpointermove = e => {
+  const old = pts.get(e.pointerId);
+  if (!old) return;
+  const dx = e.clientX - old.clientX, dy = e.clientY - old.clientY;
+  if (pts.size === 1) {
+    if (e.buttons & 6 || e.shiftKey) move(dx, dy);
+    else {
+      cam.yaw += dx * 0.008;
+      cam.tilt = Math.max(-1.55, Math.min(0.4, cam.tilt + dy * 0.008));
+    }
+    pts.set(e.pointerId, e);
+    render();
+  } else {
+    // দুই আঙুল: জুম ও সরানো
+    const other = [...pts.entries()].find(p => p[0] !== e.pointerId)[1];
+    const dist = p => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
+    move(dx/2, dy/2);
+    pts.set(e.pointerId, e);
+    zoomBy(dist(e) / (dist(old) || 1));
+  }
+};
+view.onwheel = e => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1/1.15); };
+view.oncontextmenu = e => e.preventDefault();
+const preset = (yaw, tilt) => { Object.assign(cam, { yaw, tilt, zoom: 1, x: 0, y: 0 }); render(); };
+$('vTop').onclick = () => preset(0, 0);
+$('v3d').onclick = () => preset(-0.5, -0.8);
+$('vFront').onclick = () => preset(0, -1.35);
+$('zin').onclick = () => zoomBy(1.3);
+$('zout').onclick = () => zoomBy(1/1.3);
+// ফুল স্ক্রিন: বোতামে চাপলে বড়, আবার চাপলে ছোট
+function setBig(on) {
+  $('wrap').classList.toggle('big', on);
+  $('full').textContent = on ? '✕' : '⛶';
+  if (on) $('wrap').requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen();
+  setTimeout(render, 100);
+}
+$('full').onclick = () => setBig(!$('wrap').classList.contains('big'));
+window.addEventListener('resize', render);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setBig(false); else setTimeout(render, 100); });
+/* ---------- মাস্টার প্রম্পট ---------- */
+const AI_PROMPT = `Convert the attached image into a clean, high-resolution grayscale HEIGHT MAP for CNC 3D relief carving. This is machining data, not artwork and not a render. Brightness means height only: white = highest, black = lowest.
+FIRST, TWO MANDATORY CORRECTIONS. Do not trace the photo as it is; redraw it.
+A) STRAIGHTEN: Show the design exactly from the front. Remove all rotation, tilt and perspective. The centre axis must be perfectly vertical and in the exact middle of the image, and the design must fill the frame with equal margins left and right.
+B) MIRROR SYMMETRY: Take the clearer, undamaged half and mirror it across the centre axis to make the other half. Left and right must be exact mirror images: same leaves, flowers and scrolls, same sizes, same heights, same distance from the centre. Skip B only if the design is obviously one-sided on purpose (for example a single bird or a single flower branch).
+1. KEEP THE DESIGN: Apart from A and B, the attached image is the design authority: same elements, count and proportions. Add no new ornaments, remove none. Keys, locks, handles, hands, tags and text are NOT part of the design: remove them and rebuild the carving behind.
+2. UNCLEAR PARTS: If the photo is dim, blurry or damaged, rebuild unclear parts as complete, crisp carved shapes, following the curve and the matching symmetric side.
+3. LEAVES AND FLOWERS: Each leaf and petal is one complete shape with a clear tip and a flowing centre line. Its raised body recedes deeper toward the base. No tip fuses into another part. Overlaps have a clean step.
+4. GEOMETRY: Round things are perfect circles, straight lines straight. Scrolls are even spirals. Centre balls are smooth round domes. Rope strands and beads have identical size and spacing; none is merged or cut.
+5. SURFACE: Perfectly smooth like polished porcelain. No brush strokes, streaks, grain, wood texture, noise or patches.
+6. NO LIGHTING: No highlights, shine, shadows, glow, rim light or white outlines. Darker only where the surface is really lower.
+7. BACKGROUND AND HEIGHTS: Background and open gaps pure black. Central focal element 200-250, main leaves 130-200, scrolls and small leaves 80-150, ropes, beads and rails 90-160. No part of the design below 60.
+8. MACHINABILITY: Grooves and gaps at least 0.7% of image width. No needle tips, thin walls or floating pieces.
+9. OUTPUT: One grayscale image, sharp outlines. No text, watermark or frame.`;
+$('aiprompt').value = AI_PROMPT;
+function copyOld(text) {
+  const t = document.createElement('textarea');
+  t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  t.remove();
+  return ok;
+}
+$('copy').onclick = () => {
+  const done = ok => {
+    $('aimsg').textContent = ok ? '✅ প্রম্পট কপি হয়েছে।'
+      : '❌ কপি হয়নি। নিচের লেখাটি চেপে ধরে কপি করুন।';
+    if (!ok) document.querySelector('#aibox details').open = true;
+  };
+  if (copyOld(AI_PROMPT)) done(true);
+  else if (navigator.clipboard) navigator.clipboard.writeText(AI_PROMPT).then(() => done(true), () => done(false));
+  else done(false);
+};
+</script>
+<!-- কতজন ব্যবহার করছে তা গোনা: https://nazrulphotorelief.goatcounter.com -->
+<script data-goatcounter="https://nazrulphotorelief.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</body>
+</html>
