@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -45,11 +44,7 @@
   #copy{width:100%;margin-top:12px;padding:16px;font-size:17px;background:linear-gradient(90deg,#4f6bff,#a349e8)}
   #aibox ol{margin:6px 0;padding-left:22px;line-height:2;text-align:left}
   #aimsg:empty{display:none}
-  #symimg{display:block;width:100%;border-radius:8px}
-  .symrow{display:flex;gap:8px;margin-top:10px}
-  .symrow button{flex:1;background:#3a3f55}
-  .symrow button.on{background:#12a150}
-  #symsave{width:100%;margin-top:8px}
+  #stl.busy{opacity:1;cursor:wait;background:linear-gradient(90deg,#12a150 var(--p,0%),#3a3f55 var(--p,0%))}
 </style>
 </head>
 <body>
@@ -58,13 +53,6 @@
   <div class="box">
     <label class="up">📷 ছবি আপলোড করুন<br><small>বাকি সব অটো হবে</small>
       <input type="file" id="file" accept="image/*"></label>
-  </div>
-  <div class="box" id="symbox" hidden>
-    <b>⚖️ সোজা ও দুই পাশ সমান</b>
-    <p id="symmsg" role="status"></p>
-    <img id="symimg" alt="সোজা করা ছবি" hidden>
-    <div class="symrow"><button id="symL">বাম পাশ রাখুন</button><button id="symR">ডান পাশ রাখুন</button><button id="symO">আসল ছবি</button></div>
-    <button id="symsave" hidden>⬇ ছবিটি সেভ করুন</button>
   </div>
   <div class="box" id="aibox">
     <b>🎨 মাস্টার প্রম্পট</b><br><small>রঙিন ছবিকে সাদা-কালো হাইটম্যাপ বানানোর জন্য</small>
@@ -94,6 +82,7 @@
   </div>
   
   <button id="stl" disabled>⬇ STL ডাউনলোড</button>
+  <p id="stlnote" role="status" style="text-align:center;margin:-10px 0 20px"></p>
   <canvas id="map" hidden></canvas>
   <button id="png" disabled hidden></button>
 </main>
@@ -147,155 +136,7 @@ $('smooth').oninput = () => {
 };
 const stale = () => { $('stl').disabled = $('png').disabled = true; };
 
-$('file').onchange = e => symStart(e.target.files[0]);
-/* ---------- বাঁকা ছবি সোজা করে দুই পাশ সমান করা (সাদা-কালো ছবি, কালো ব্যাকগ্রাউন্ড) ---------- */
-let symFile = null, symImg = null, symInfo = null, symRun = 0, symBlob = null;
-
-// ছবিকে কোণ অনুযায়ী ঘুরিয়ে কালো ক্যানভাসে বসানো
-function symTurn(im, scale, angle) {
-  const w = im.width * scale, h = im.height * scale;
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(w * 1.2); c.height = Math.ceil(h * 1.2);
-  const x = c.getContext('2d', { willReadFrequently: true });
-  x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
-  x.translate(c.width / 2, c.height / 2);
-  x.rotate(angle * Math.PI / 180);
-  x.drawImage(im, -w / 2, -h / 2, w, h);
-  return c;
-}
-
-// কোন অক্ষে দুই পাশ সবচেয়ে বেশি মেলে
-function symScore(c) {
-  const W = c.width, H = c.height, p = c.getContext('2d').getImageData(0, 0, W, H).data;
-  const v = new Float32Array(W * H);
-  let mean = 0;
-  for (let i = 0; i < v.length; i++) mean += v[i] = p[i*4];
-  mean /= v.length;
-  for (let i = 0; i < v.length; i++) v[i] -= mean;
-  let best = { score: -9, ax2: W };
-  for (let ax2 = Math.round(W * 0.75); ax2 <= W * 1.25; ax2++) {   // ax2 = অক্ষের দ্বিগুণ
-    let ab = 0, aa = 0;
-    const from = Math.max(0, ax2 - W + 1), to = Math.min(W - 1, ax2);
-    for (let y = 0; y < H; y += 2) {
-      const row = y * W;
-      for (let x = from; x <= to; x++) { const a = v[row + x]; ab += a * v[row + ax2 - x]; aa += a * a; }
-    }
-    if (aa && ab / aa > best.score) best = { score: ab / aa, ax2 };
-  }
-  return best;
-}
-
-function symFind(im) {
-  const scale = 260 / Math.max(im.width, im.height);
-  let best = { score: -9 };
-  const tryAngle = angle => {
-    const r = symScore(symTurn(im, scale, angle));
-    if (r.score > best.score) best = { ...r, angle, width: Math.ceil(im.width * scale * 1.2) };
-  };
-  for (let a = -10; a <= 10; a += 1) tryAngle(a);
-  const rough = best.angle;
-  for (let a = rough - 0.75; a <= rough + 0.75; a += 0.25) tryAngle(a);
-  return { angle: best.angle, score: best.score, axis: best.ax2 / 2 / best.width };
-}
-
-// বেছে নেওয়া পাশটি আয়নার মতো অন্য পাশে বসানো
-function symBuild(im, info, side) {
-  const scale = Math.min(1, 2600 / Math.max(im.width, im.height));
-  const c = symTurn(im, scale, info.angle), W = c.width, H = c.height;
-  const axis = Math.round(info.axis * W);
-  const p = c.getContext('2d').getImageData(0, 0, W, H).data;
-  let x0 = W, x1 = 0, y0 = H, y1 = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
-    if (p[(y*W + x)*4] > 25) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  const pad = Math.round(Math.max(W, H) * 0.02);
-  const half = Math.max(1, (side === 'left' ? axis - x0 : x1 - axis) + pad);
-  const top = Math.max(0, y0 - pad), high = Math.min(H, y1 + pad + 1) - top;
-  const out = document.createElement('canvas');
-  out.width = half * 2; out.height = high;
-  const o = out.getContext('2d');
-  o.fillStyle = '#000'; o.fillRect(0, 0, out.width, out.height);
-  const src = side === 'left' ? axis - half : axis;
-  const put = flip => {
-    o.save();
-    if (flip) { o.translate(out.width, 0); o.scale(-1, 1); }
-    o.drawImage(c, src, top, half, high, side === 'left' ? 0 : half, 0, half, high);
-    o.restore();
-  };
-  put(false); put(true);
-  return out;
-}
-
-// শুধু সাদা-কালো ও কালো ব্যাকগ্রাউন্ডের ছবিতে কাজ করে
-function symSuitable(im) {
-  const c = document.createElement('canvas'); c.width = c.height = 100;
-  const x = c.getContext('2d', { willReadFrequently: true });
-  x.fillStyle = '#000'; x.fillRect(0, 0, 100, 100);
-  x.drawImage(im, 0, 0, 100, 100);
-  const p = x.getImageData(0, 0, 100, 100).data;
-  let colour = 0, edge = 0, n = 0;
-  for (let i = 0; i < 10000; i++) {
-    colour += Math.max(p[i*4], p[i*4+1], p[i*4+2]) - Math.min(p[i*4], p[i*4+1], p[i*4+2]);
-    const col = i % 100, row = (i / 100) | 0;
-    if (col < 3 || col > 96 || row < 3 || row > 96) { edge += p[i*4]; n++; }
-  }
-  return colour / 10000 < 15 && edge / n < 45;
-}
-
-function symShow(side) {
-  [['symL', 'left'], ['symR', 'right'], ['symO', 'none']].forEach(([id, s]) => $(id).classList.toggle('on', s === side));
-}
-
-function symUse(side) {
-  const run = symRun;
-  symShow(side);
-  if (side === 'none') {
-    $('symimg').hidden = $('symsave').hidden = true;
-    $('symmsg').textContent = 'আসল ছবিটি ব্যবহার হচ্ছে।';
-    return loadImage(symFile);
-  }
-  symBuild(symImg, symInfo, side).toBlob(b => {
-    if (run !== symRun) return;
-    symBlob = b;
-    URL.revokeObjectURL($('symimg').src);
-    $('symimg').src = URL.createObjectURL(b);
-    $('symimg').hidden = $('symsave').hidden = false;
-    $('symmsg').textContent = `✅ সোজা করা হয়েছে (${Math.abs(symInfo.angle).toFixed(2)}°) এবং ${side === 'left' ? 'বাম' : 'ডান'} পাশ দিয়ে দুই পাশ সমান।`;
-    loadImage(new File([b], 'soja.png', { type: 'image/png' }));
-  }, 'image/png');
-}
-
-function symStart(f) {
-  if (!f) return;
-  const run = ++symRun;
-  symFile = f;
-  $('symbox').hidden = true;
-  const i = new Image();
-  i.onload = () => {
-    URL.revokeObjectURL(i.src);
-    if (run !== symRun) return;
-    if (!symSuitable(i)) return loadImage(f);        // রঙিন ছবি: আগের মতোই
-    $('symbox').hidden = false;
-    $('symimg').hidden = $('symsave').hidden = true;
-    $('symmsg').textContent = '⏳ ছবি সোজা করা হচ্ছে...';
-    setTimeout(() => {
-      if (run !== symRun) return;
-      symImg = i; symInfo = symFind(i);
-      if (symInfo.score >= 0.75) return symUse('left');
-      symUse('none');
-      $('symmsg').textContent = 'নকশার দুই পাশ আলাদা মনে হচ্ছে, তাই বদলাইনি। চাইলে বাটনে চাপুন।';
-    }, 60);
-  };
-  i.onerror = () => loadImage(f);
-  i.src = URL.createObjectURL(f);
-}
-$('symL').onclick = () => symUse('left');
-$('symR').onclick = () => symUse('right');
-$('symO').onclick = () => symUse('none');
-$('symsave').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(symBlob); a.download = 'soja-design.png'; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-};
+$('file').onchange = e => loadImage(e.target.files[0]);
 
 function loadImage(f) {
   if (!f) return;
@@ -617,15 +458,44 @@ function save(blob, name) {
 
 $('png').onclick = () => $('map').toBlob(b => save(b, 'heightmap.png'));
 
-$('stl').onclick = () => {
-  downloadSTL();
-  try { window.goatcounter?.count({ path: 'stl-download', title: 'STL ডাউনলোড', event: true }); } catch {}
+let making = false;
+$('stl').onclick = async () => {
+  if (making) return;
+  making = true;
+  const btn = $('stl'), label = btn.textContent, note = $('stlnote');
+  const locked = ['file', 'depth', 'smooth'].map($);
+  btn.disabled = true; btn.classList.add('busy'); locked.forEach(e => e.disabled = true);
+  note.textContent = '⏳ একটু অপেক্ষা করুন, বাটনে আবার চাপ দিতে হবে না।';
+  const show = async p => {
+    const n = Math.round(p);
+    btn.style.setProperty('--p', n + '%');
+    btn.textContent = `ফাইল তৈরি হচ্ছে… ${n}%`;
+    await new Promise(r => setTimeout(r, 16));
+  };
+  try {
+    await downloadSTL(show);
+    await show(100);
+    btn.textContent = '✅ ডাউনলোড শুরু হয়েছে';
+    note.textContent = 'ফাইলটি "Downloads" ফোল্ডারে দেখুন।';
+    try { window.goatcounter?.count({ path: 'stl-download', title: 'STL ডাউনলোড', event: true }); } catch {}
+    await new Promise(r => setTimeout(r, 3000));
+    note.textContent = '';
+  } catch (e) {
+    console.error(e);
+    note.textContent = '❌ ফাইল তৈরি হয়নি। পাতাটি রিফ্রেশ করে আবার চেষ্টা করুন।';
+  }
+  btn.classList.remove('busy'); btn.textContent = label; btn.disabled = false;
+  locked.forEach(e => e.disabled = false);
+  making = false;
 };
-const downloadSTL = () => {
-  const width = WIDTH, depth = DEPTH, base = BASE;
-  const step = width / (W - 1);
-  const ring = 2 * (W - 1) + 2 * (Hh - 1);
-  const count = 2 * (W - 1) * (Hh - 1) + 3 * ring;
+const downloadSTL = async onStep => {
+  // কাজ চলার সময় মান বদলালেও যেন ফাইল ঠিক থাকে
+  const width = WIDTH, depth = DEPTH, base = BASE, W0 = W, H0h = Hh, data = H;
+  const wait = () => new Promise(r => setTimeout(r, 16));
+  await onStep(1);
+  const step = width / (W0 - 1);
+  const ring = 2 * (W0 - 1) + 2 * (H0h - 1);
+  const count = 2 * (W0 - 1) * (H0h - 1) + 3 * ring;
   const head = new DataView(new ArrayBuffer(84));
   head.setUint32(80, count, true);
   const parts = [head.buffer], CHUNK = 100000 * 50;
@@ -639,21 +509,25 @@ const downloadSTL = () => {
     for (const val of [...n.map(e => e / len), ...a, ...b, ...c]) { v.setFloat32(o, val, true); o += 4; }
     o += 2;
   };
-  const top = (x, y) => [x * step, (Hh - 1 - y) * step, base + H[y*W+x] * depth];
+  const top = (x, y) => [x * step, (H0h - 1 - y) * step, base + data[y*W0+x] * depth];
   const bot = p => [p[0], p[1], 0];
 
-  for (let y = 0; y < Hh - 1; y++) for (let x = 0; x < W - 1; x++) {
+  for (let y = 0; y < H0h - 1; y++) {
+   if (y % 8 === 0) await onStep(1 + 89 * y / (H0h - 1));
+   for (let x = 0; x < W0 - 1; x++) {
     const a = top(x, y), b = top(x+1, y), c = top(x, y+1), d = top(x+1, y+1);
     if (Math.abs(a[2] - d[2]) < Math.abs(b[2] - c[2])) { tri(a, c, d); tri(a, d, b); }
     else { tri(a, c, b); tri(b, c, d); }
+   }
   }
+  await onStep(92);
   // চারপাশের দেয়াল ও নিচের তল
   const edge = [];
-  for (let x = 0; x < W - 1; x++) edge.push(top(x, Hh - 1));
-  for (let y = Hh - 1; y > 0; y--) edge.push(top(W - 1, y));
-  for (let x = W - 1; x > 0; x--) edge.push(top(x, 0));
-  for (let y = 0; y < Hh - 1; y++) edge.push(top(0, y));
-  const mid = [width / 2, (Hh - 1) * step / 2, 0];
+  for (let x = 0; x < W0 - 1; x++) edge.push(top(x, H0h - 1));
+  for (let y = H0h - 1; y > 0; y--) edge.push(top(W0 - 1, y));
+  for (let x = W0 - 1; x > 0; x--) edge.push(top(x, 0));
+  for (let y = 0; y < H0h - 1; y++) edge.push(top(0, y));
+  const mid = [width / 2, (H0h - 1) * step / 2, 0];
   for (let i = 0; i < edge.length; i++) {
     const a = edge[i], b = edge[(i + 1) % edge.length];
     tri(a, bot(a), bot(b));
@@ -661,6 +535,7 @@ const downloadSTL = () => {
     tri(mid, bot(b), bot(a));
   }
   parts.push(buf.slice(0, o));
+  await onStep(98);
   save(new Blob(parts, { type: 'model/stl' }), 'relief.stl');
 };
 /* ---------- 3D ভিউ (WebGL) ---------- */
